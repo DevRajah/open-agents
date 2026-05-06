@@ -73,7 +73,7 @@ const tools = {
   task: taskTool,
   ask_user_question: askUserQuestionTool,
   skill: skillTool,
-  web_fetch: webFetchTool,
+  web_fetch: webFetchTool(),
 } satisfies ToolSet;
 
 export const openAgent = new ToolLoopAgent({
