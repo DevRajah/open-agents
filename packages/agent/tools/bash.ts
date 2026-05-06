@@ -3,7 +3,9 @@ import { z } from "zod";
 import * as path from "path";
 import { getSandbox } from "./utils";
 
-const TIMEOUT_MS = 120_000;
+// Default timeout for bash commands.
+// Kept at 2 minutes to preserve the current tool behavior unless overridden.
+const DEFAULT_TIMEOUT_MS = 120_000;
 
 const bashInputSchema = z.object({
   command: z.string().describe("The bash command to execute"),
@@ -26,6 +28,10 @@ type ApprovalFn = (args: BashInput) => boolean | Promise<boolean>;
 
 interface ToolOptions {
   needsApproval?: boolean | ApprovalFn;
+
+  // Optional timeout override for bash command execution.
+  // If not provided, bash commands keep using the default 2-minute timeout.
+  timeoutMs?: number;
 }
 
 // Commands that should require approval
@@ -154,9 +160,11 @@ EXAMPLES:
         }
       }
 
-      const result = await sandbox.exec(command, workingDir, TIMEOUT_MS, {
-        signal: abortSignal,
-      });
+      const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+const result = await sandbox.exec(command, workingDir, timeoutMs, {
+  signal: abortSignal,
+});
 
       return {
         success: result.success,

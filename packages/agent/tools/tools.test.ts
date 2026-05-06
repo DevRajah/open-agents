@@ -482,7 +482,7 @@ describe("tools execute behavior", () => {
 
     const context = createContext(sandbox);
 
-    const result = await webFetchTool.execute?.(
+    const result = await webFetchTool().execute?.(
       {
         url: "https://example.com",
         method: "GET",

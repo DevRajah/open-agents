@@ -2,8 +2,16 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getSandbox, shellEscape } from "./utils";
 
-const TIMEOUT_MS = 30_000;
+// Default timeout for web fetch requests.
+// Kept at 30 seconds to preserve the current tool behavior unless overridden.
+const DEFAULT_TIMEOUT_MS = 30_000;
 export const MAX_BODY_LENGTH = 10_000;
+
+interface WebFetchToolOptions {
+  // Optional timeout override for fetch execution.
+  // If not provided,our fetch requests keep using the default 30-second timeout.
+  timeoutMs?: number;
+}
 
 type Ipv4Address = [number, number, number, number];
 type Ipv6Address = [
@@ -216,7 +224,8 @@ const fetchOutputSchema = z.union([
   }),
 ]);
 
-export const webFetchTool = tool({
+export const webFetchTool = (options?: WebFetchToolOptions) =>
+  tool({
   description: `Fetch a URL from the web.
 
 USAGE:
@@ -247,7 +256,7 @@ EXAMPLES:
       "-X",
       method,
       "--max-time",
-      String(Math.ceil(TIMEOUT_MS / 1000)),
+      String(Math.ceil((options?.timeoutMs ?? DEFAULT_TIMEOUT_MS) / 1000)),
       "-o",
       `>(head -c ${MAX_BODY_LENGTH} >&3)`,
       "-w",
@@ -276,7 +285,8 @@ EXAMPLES:
     ].join("\n");
 
     try {
-      const result = await sandbox.exec(command, workingDirectory, TIMEOUT_MS, {
+      const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+      const result = await sandbox.exec(command, workingDirectory, timeoutMs, {
         signal: abortSignal,
       });
 
