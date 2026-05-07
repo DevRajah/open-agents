@@ -4,6 +4,17 @@ import { z } from "zod";
 
 const INSTALLATION_REPOS_MAX_PAGES = 20;
 
+// Cache installation repository lists briefly to avoid repeated GitHub API calls
+// when the repo selector re-renders, searches, or refreshes quickly.
+const INSTALLATION_REPOS_CACHE_TTL_MS = 60_000;
+
+type InstallationReposCacheEntry = {
+  repos: InstallationRepository[];
+  expiresAt: number;
+};
+
+const installationReposCache = new Map<string, InstallationReposCacheEntry>();
+
 const installationRepoSchema = z.object({
   name: z.string(),
   full_name: z.string(),
@@ -37,6 +48,7 @@ interface ListUserInstallationRepositoriesOptions {
   owner?: string;
   query?: string;
   limit?: number;
+  forceRefresh?: boolean;
 }
 
 function normalizeLimit(limit?: number): number {
@@ -45,6 +57,23 @@ function normalizeLimit(limit?: number): number {
   }
 
   return Math.max(1, Math.min(limit, 100));
+}
+
+function getInstallationReposCacheKey({
+  installationId,
+  owner,
+  query,
+  limit,
+}: Pick<
+  ListUserInstallationRepositoriesOptions,
+  "installationId" | "owner" | "query" | "limit"
+>): string {
+  return JSON.stringify({
+    installationId,
+    owner: owner?.trim().toLowerCase() ?? "",
+    query: query?.trim().toLowerCase() ?? "",
+    limit: normalizeLimit(limit),
+  });
 }
 
 function compareRepositoriesByRecentActivity(
@@ -78,10 +107,22 @@ export async function listUserInstallationRepositories({
   owner,
   query,
   limit,
+  forceRefresh = false,
 }: ListUserInstallationRepositoriesOptions): Promise<InstallationRepository[]> {
   const ownerFilter = owner?.trim().toLowerCase();
   const queryFilter = query?.trim().toLowerCase();
   const normalizedLimit = normalizeLimit(limit);
+  const cacheKey = getInstallationReposCacheKey({
+    installationId,
+    owner,
+    query,
+    limit: normalizedLimit,
+  });
+
+  const cached = installationReposCache.get(cacheKey);
+  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+    return cached.repos;
+  }
 
   const perPage = 50;
   const maxPages = INSTALLATION_REPOS_MAX_PAGES;
@@ -143,7 +184,7 @@ export async function listUserInstallationRepositories({
 
   matchedRepos.sort(compareRepositoriesByRecentActivity);
 
-  return matchedRepos.slice(0, normalizedLimit).map((repo) => ({
+  const repos = matchedRepos.slice(0, normalizedLimit).map((repo) => ({
     name: repo.name,
     full_name: repo.full_name,
     description: repo.description,
@@ -152,6 +193,13 @@ export async function listUserInstallationRepositories({
     updated_at: repo.updated_at,
     language: repo.language,
   }));
+
+  installationReposCache.set(cacheKey, {
+    repos,
+    expiresAt: Date.now() + INSTALLATION_REPOS_CACHE_TTL_MS,
+  });
+
+  return repos;
 }
 
 // ---- branches ----

@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     typeof parsedLimit === "number" && Number.isFinite(parsedLimit)
       ? parsedLimit
       : undefined;
-
+  const forceRefresh = searchParams.get("refresh") === "1";
   if (!installationId) {
     return NextResponse.json(
       { error: "installation_id is required" },
@@ -69,6 +69,7 @@ export async function GET(request: NextRequest) {
       owner: installation.accountLogin,
       query,
       limit,
+      forceRefresh,
     });
 
     return NextResponse.json(repos);
